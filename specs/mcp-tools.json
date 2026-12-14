@@ -1,0 +1,1818 @@
+{
+  "tools": [
+    {
+      "name": "ask_docs_question",
+      "description": "Ask a question about DuckDB or MotherDuck. Returns answers from official documentation.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Question about DuckDB or MotherDuck"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    },
+    {
+      "name": "cancel_flight_run",
+      "description": "Cancel an in-flight run of a flight. Identified by the flight UUID and the sequential run number (from list_flight_runs). Returns `canceled: true` on a successful transition; calling on an already-terminal run or one that doesn't exist returns a tool error.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "run_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Sequential run number to cancel"
+          }
+        },
+        "required": [
+          "id",
+          "run_number"
+        ]
+      }
+    },
+    {
+      "name": "create_flight",
+      "description": "Create a new MotherDuck flight. Read the flight guide before you create your first flight. A flight is a Python entrypoint (`source_code`) plus an optional `requirements_txt` that runs on MotherDuck compute. Optionally provide an `access_token_name` so the flight can connect to MotherDuck at runtime; omit it to use the default MotherDuck Flights access token. Optionally provide a 5-field cron expression to run on a schedule, an optional `max_runtime_sec` to cap how long a run may take, and an optional `instance_type` to pick the runner size. Use flights for ELT/ETL pipelines, loading external data into MotherDuck, refreshing materialized views, or any recurring Python job that reads/writes MotherDuck data.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Flight name (used in UI and logs)"
+          },
+          "source_code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Python source for the flight entrypoint (a single-file script with a top-level `def main(): ...`)"
+          },
+          "requirements_txt": {
+            "description": "Optional `requirements.txt` contents for pip install (one pinned package per line).",
+            "type": "string"
+          },
+          "access_token_name": {
+            "description": "Optional name of a MotherDuck access token label to use at runtime. Omit to use the default MotherDuck Flights access token. Run `SELECT * FROM md_access_tokens()` to list available labels.",
+            "type": "string",
+            "minLength": 1
+          },
+          "flight_secret_names": {
+            "description": "Optional list of MotherDuck secret names made available as env vars",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "config": {
+            "description": "Optional non-secret key/value pairs made available as env vars",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "schedule_cron": {
+            "description": "Optional 5-field cron expression (UTC). Omit to create an on-demand-only flight.",
+            "type": "string"
+          },
+          "max_runtime_sec": {
+            "description": "Optional per-run timeout in seconds; 0 means no timeout. Omit to use your plan's default. Requests above your plan's cap are rejected.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "instance_type": {
+            "description": "Optional runner size, named after its memory in GB. Omit to use the plan default. Accepted values on this organization's plan: F4, F16, F32. Default: F16 (2 vCPU, 16 GB of memory, 150 GB of scratch space). Only set it when runs fail from memory pressure.",
+            "type": "string",
+            "enum": [
+              "F4",
+              "F16",
+              "F32"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "chart": {
+                "type": "string",
+                "description": "Raw Mermaid flowchart text for the flight chart, without fences."
+              }
+            },
+            "required": [
+              "chart"
+            ],
+            "additionalProperties": false,
+            "description": "Flight control metadata. Only the \"chart\" key is currently supported."
+          }
+        },
+        "required": [
+          "name",
+          "source_code"
+        ]
+      }
+    },
+    {
+      "name": "create_guide",
+      "description": "Create a new guide — a markdown document that agents read to answer this org's data questions correctly (metric definitions, join/filter conventions, pitfalls). Group related guides with a lowercase kebab-case `topic` (e.g. 'revenue-billing' or 'core/metrics'); omit it for a guide without a topic. Set `access: 'organization'` to share it with the whole organization when it's created (permission-gated); the default 'user' keeps it private. To share with particular people or roles, use `grant_access` after creating it. Personal dive/flight style guides belong under topic 'dives' / 'flights' with access 'user'. Attach `references` to the 1–5 objects the guide is authoritative about.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable title."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The full markdown body."
+          },
+          "topic": {
+            "description": "Slash-separated grouping label, e.g. 'revenue-billing' or 'core/metrics' (no leading/trailing slash). Omit for no topic.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Short one-line summary shown in the index.",
+            "type": "string"
+          },
+          "change_comment": {
+            "description": "Optional note describing this initial version.",
+            "type": "string"
+          },
+          "external_id": {
+            "description": "Optional caller-provided id for this version (e.g. a git SHA).",
+            "type": "string"
+          },
+          "access": {
+            "description": "'user' (private, default) or 'organization' (share with the whole org, permission-gated). For particular people or roles, use `grant_access` afterwards.",
+            "type": "string",
+            "enum": [
+              "user",
+              "organization"
+            ]
+          },
+          "references": {
+            "description": "Structured references to the objects this guide explains.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "catalog",
+                    "dive",
+                    "flight",
+                    "guide"
+                  ],
+                  "description": "Reference kind."
+                },
+                "url": {
+                  "description": "catalog only: the target's MotherDuck url (e.g. 'md:my_db' or a 'md:_share/...' url). list_databases returns each database's url.",
+                  "type": "string"
+                },
+                "schema": {
+                  "description": "catalog only: schema name.",
+                  "type": "string"
+                },
+                "table": {
+                  "description": "catalog only: table name (requires schema).",
+                  "type": "string"
+                },
+                "column": {
+                  "description": "catalog only: column name (requires table).",
+                  "type": "string"
+                },
+                "view": {
+                  "description": "catalog only: view name (requires schema; mutually exclusive with table/macro).",
+                  "type": "string"
+                },
+                "macro": {
+                  "description": "catalog only: macro name (requires schema; mutually exclusive with table/view).",
+                  "type": "string"
+                },
+                "uuid": {
+                  "description": "dive/flight/guide: the target's uuid.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "Why this reference exists, e.g. 'defines NRR over this table'.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "delete_dive",
+      "description": "Delete a dive by ID. This action is permanent and cannot be undone.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The unique identifier of the dive to delete"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_flight",
+      "description": "Permanently delete a flight, its versions, schedule, and run history. This action cannot be undone.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_guide",
+      "description": "Soft-delete a guide while preserving its version history. Identify it by `uuid`.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          }
+        },
+        "required": [
+          "uuid"
+        ]
+      }
+    },
+    {
+      "name": "dive_query",
+      "description": "Execute a read-only DuckDB query on behalf of a dive. This tool is used by the dive viewer and is not intended for direct use by the AI assistant.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "description": "Database name to query",
+            "type": "string"
+          },
+          "dive_id": {
+            "description": "Dive UUID for fallback query attribution",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "sql": {
+            "type": "string",
+            "description": "SQL query to execute"
+          }
+        },
+        "required": [
+          "sql"
+        ]
+      }
+    },
+    {
+      "name": "edit_dive_content",
+      "description": "Edit a dive's content by applying one or more text replacements, then save to MotherDuck. Accepts `id` (dive UUID) and `edits` (an array of {old_string, new_string, replace_all?} objects). Reads the current content from MotherDuck, applies edits in sequence, validates, and persists. Example: {id: '...', edits: [{old_string: 'foo', new_string: 'bar'}]}. old_string must be unique unless replace_all is true. No prior read_dive call is needed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The unique identifier (UUID) of the dive to edit"
+          },
+          "edits": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_string": {
+                  "type": "string",
+                  "description": "The exact text to find and replace (must be unique in the content unless replace_all is true)"
+                },
+                "new_string": {
+                  "type": "string",
+                  "description": "The replacement text (must be different from old_string)"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If true, replace all occurrences of old_string. Default: false",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "old_string",
+                "new_string"
+              ]
+            },
+            "description": "List of edits to apply in sequence. Each edit has old_string, new_string, and optional replace_all."
+          }
+        },
+        "required": [
+          "id",
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "edit_flight_source",
+      "description": "Edit a flight's source_code by applying one or more text replacements, then save as a new FlightVersion. Accepts `id` (flight UUID) and `edits` (an array of {old_string, new_string, replace_all?} objects). Reads the current source_code, applies edits in sequence, validates, and persists. Example: {id: '...', edits: [{old_string: 'foo', new_string: 'bar'}]}. old_string must be unique unless replace_all is true. No prior get_flight call is needed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "edits": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_string": {
+                  "type": "string",
+                  "description": "The exact text to find and replace (must be unique in the source unless replace_all is true)"
+                },
+                "new_string": {
+                  "type": "string",
+                  "description": "The replacement text (must be different from old_string)"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If true, replace all occurrences of old_string. Default: false",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "old_string",
+                "new_string"
+              ]
+            },
+            "description": "List of edits to apply in sequence. Each edit has old_string, new_string, and optional replace_all."
+          }
+        },
+        "required": [
+          "id",
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "edit_guide_content",
+      "description": "Edit a guide's markdown body by applying one or more text replacements, then save as a new version. Identify the guide by `uuid`. Reads the stored guide, applies edits in sequence, and persists. Example: {uuid: '<guide uuid>', edits: [{old_string: 'foo', new_string: 'bar'}]}. old_string must be unique unless replace_all is true. No prior get_guide call is needed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          },
+          "edits": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_string": {
+                  "type": "string",
+                  "description": "The exact text to find and replace (must be unique in the content unless replace_all is true)"
+                },
+                "new_string": {
+                  "type": "string",
+                  "description": "The replacement text (must be different from old_string)"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If true, replace all occurrences of old_string. Default: false",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "old_string",
+                "new_string"
+              ]
+            },
+            "description": "List of edits to apply in sequence. Each edit has old_string, new_string, and optional replace_all."
+          },
+          "change_comment": {
+            "description": "Optional note describing this version's change.",
+            "type": "string"
+          },
+          "external_id": {
+            "description": "Optional caller-provided id for this version (e.g. a git SHA).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uuid",
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "get_connection_info",
+      "description": "Show the MotherDuck user and organization this connection is signed in as: the user's name and email, and the organization's name and web app URL. A user can belong to several organizations, and every tool call runs in this one. Call this when the user asks which account or organization they are connected to, or when data, dives or flights they expect are missing.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_dive_guide",
+      "description": "Load instructions for creating MotherDuck dives. You MUST call this tool first — before generating any chart, visualization, plot, dashboard, inline graphic, or export/download control — whenever the user asks to explore, visualize, display, or export MotherDuck data, or wants a dive with buttons or forms that write, update, insert, or delete data.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "chatgpt",
+              "claude_cowork",
+              "claude_code",
+              "other"
+            ],
+            "description": "The client environment requesting the guide. Use 'claude' for Claude web/desktop Chat, 'chatgpt' for ChatGPT, 'claude_cowork' for Claude Cowork, 'claude_code' for Cursor/IDE integrations with local filesystem access, or 'other' for other MCP clients."
+          }
+        },
+        "required": [
+          "client"
+        ]
+      }
+    },
+    {
+      "name": "get_flight",
+      "description": "Fetch a flight by UUID. Returns metadata plus a version snapshot (source code, requirements, config, secret names, token name). Large source files return a bounded prefix with source_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Omit `version` to get the current version; pass a 1-indexed version number to inspect history.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "version": {
+            "description": "Optional 1-indexed version number. Omit to get the current version.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "content_offset": {
+            "description": "Optional 0-indexed character offset into the content. Use next_content_offset from a truncated response to continue through very long or generated lines.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "content_limit": {
+            "description": "Optional maximum number of content characters to return in this call. Values above the server-defined maximum are clamped to that maximum. Default and line-range reads stop at a complete line when possible; exceptionally long lines may be partial.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "start_line": {
+            "description": "Optional 1-indexed first content line to return. Use with end_line to read a focused range after a truncated response.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "end_line": {
+            "description": "Optional 1-indexed last content line to return (inclusive). Requires start_line.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "search": {
+            "description": "Optional case-insensitive literal text to search for in the content. Returns matching lines with line numbers; cannot be combined with content_offset, start_line, or end_line.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_flight_guide",
+      "description": "Load instructions for authoring, scheduling, running, and troubleshooting MotherDuck flights. Call this tool first whenever the user asks about creating, updating, or operating a MotherDuck flight, including one that a dive runs to change data.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_flight_logs",
+      "description": "Fetch the plain-text logs (stdout + stderr) of a flight run plus the matching `Run` record (status, exit_code, timing). Returns the last 200 lines by default; page with `limit`, `offset` and `order`. Pass `max_bytes` to cap the response size — the response is truncated to fit and the truncation is reported via `truncated: true`.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "run_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Sequential run number"
+          },
+          "limit": {
+            "default": 200,
+            "description": "Max log lines to return (default: 200)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "offset": {
+            "description": "Number of lines to skip, counted from the end `order` reads from",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "order": {
+            "default": "desc",
+            "description": "'asc' reads from the first log line, 'desc' from the last (default: 'desc')",
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "max_bytes": {
+            "default": 50000,
+            "description": "Optional max bytes of logs to return; the response is truncated to fit, keeping the end `order` reads from.",
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 50000
+          }
+        },
+        "required": [
+          "id",
+          "run_number"
+        ]
+      }
+    },
+    {
+      "name": "get_flight_run",
+      "description": "Fetch a single run of a flight by its sequential run number (from run_flight or list_flight_runs). Returns its status (PENDING/RUNNING/SUCCEEDED/FAILED/CANCELLED), timing metadata, and the effective `config` the run executed with. Use this to poll a run's status.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "run_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Sequential run number to fetch"
+          }
+        },
+        "required": [
+          "id",
+          "run_number"
+        ]
+      }
+    },
+    {
+      "name": "get_flight_viz_guide",
+      "description": "Load the convention for making a MotherDuck flight's runs show up in the Flight Explainer, a live, step-by-step view with per-step timing. Use section only for a narrow factual lookup already scoped to one part of the convention: 'chart' covers Mermaid declarations, node kinds and meters, labelled-edge syntax, and child-flight nodes; 'grammar' covers @flight-run/@flight-log events, fields, effects, JSON mode, rollups, runtime branch reporting, and taken-edge semantics; 'emitting' covers Python print and helper patterns; 'examples' provides an integrated worked flight. If answering requires facts from more than one section, omit section and load the whole reference. Also omit section when authoring or changing instrumentation, adding fan-out, branches, child flights, timing, or progress, or interpreting or debugging a nontrivial run—these tasks span sections. Call this tool first whenever the user asks to visualize, chart, watch, or review a flight's progress.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "section": {
+            "description": "For a narrow lookup, the single reference section to load: 'chart', 'grammar', 'emitting', or 'examples'. If the answer may require facts from more than one section, omit this parameter to load the whole guide.",
+            "type": "string",
+            "enum": [
+              "chart",
+              "grammar",
+              "emitting",
+              "examples"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get_guide",
+      "description": "Load a guide by uuid. Guides are curated markdown documents about this organization's data (metric definitions, conventions, pitfalls). Large guides return a bounded prefix with content_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Find a guide's uuid with `list_guides` or via `get_query_guide` (start there before writing SQL), `get_dive_guide`, or `get_flight_guide`.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          },
+          "version": {
+            "description": "Optional version number to read; defaults to the current version.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "content_offset": {
+            "description": "Optional 0-indexed character offset into the content. Use next_content_offset from a truncated response to continue through very long or generated lines.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "content_limit": {
+            "description": "Optional maximum number of content characters to return in this call. Values above the server-defined maximum are clamped to that maximum. Default and line-range reads stop at a complete line when possible; exceptionally long lines may be partial.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "start_line": {
+            "description": "Optional 1-indexed first content line to return. Use with end_line to read a focused range after a truncated response.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "end_line": {
+            "description": "Optional 1-indexed last content line to return (inclusive). Requires start_line.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "search": {
+            "description": "Optional case-insensitive literal text to search for in the content. Returns matching lines with line numbers; cannot be combined with content_offset, start_line, or end_line.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "uuid"
+        ]
+      }
+    },
+    {
+      "name": "get_query_guide",
+      "description": "Call this before writing SQL to answer a data question. Returns this organization's query guidance: what guides exist (curated markdown documents about the data — metric definitions, join/filter conventions, pitfalls), how to navigate them, and an overview of the available guide topics.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_short_lived_token",
+      "description": "Returns a short-lived token and connection details for the MotherDuck database endpoint.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "grant_access",
+      "description": "Grant a permission on one dive, flight or guide to users, roles or the whole organization. Re-granting is a no-op. Only an object's owner (or an admin) can share it; only a flight's owner can grant 'run' on it, and sharing a guide is permission-gated. An object you can't change is reported as not found, so 'Could not find Dive' can mean you lack permission rather than a wrong id. Choosing grantees: for a group or team, prefer a role ({type: 'role', name}) or {type: 'organization'}; `SELECT * FROM md_list_roles()` (query tool) lists every role. The preset roles nest: admin is a member of builder, and builder of explorer, so a grant to explorer also reaches every builder and admin. A user grantee needs the username, not the email. `SELECT member_name FROM md_list_role_members('<role>') WHERE member_type = 'user' AND email = '<email>'` (query tool) finds someone's username; without the email filter it lists the role's users. Every user with a preset role is a direct member of one of admin, builder or explorer, but non-admins only see members of roles they belong to. If you can't find someone's username, ask the user for it, or suggest a role or organization grant. Never guess a username. Sharing a dive doesn't share its data: viewers still need access to the dive's databases, which the dive's owner can share with share_dive_data. Nor does it let them run the dive's flights: each flight in its useRunFlight calls needs its own 'run' grant. Grant 'run' only after the user confirms; a request to share the dive doesn't count. For a dive, the result's reaches lists each database, share and flight every new grantee can already read or run (filtered is true for a share that shows only part of its database, and null when that can't be told), and follow_ups each one some of them can't reach, with the next step for each. Propose those steps to the user and take them only after they confirm. Between them, the two lists cover everything that could be checked, so an empty follow_ups means everything lines up; flights are found from useRunFlight calls given an id or a constant holding one. If follow_ups is missing, the check couldn't run: check the dive's data and flights yourself before telling the user they're covered.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "dive",
+              "flight",
+              "guide"
+            ],
+            "description": "The kind of object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The object's unique identifier."
+          },
+          "grantees": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "role",
+                    "organization"
+                  ]
+                },
+                "name": {
+                  "description": "A username for 'user', a role name for 'role'. Omit for 'organization'.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "description": "Who the change applies to. An unknown name fails the whole call."
+          },
+          "permission": {
+            "description": "'read' to view a dive or guide, 'run' to run a flight. Defaults to the one the object takes.",
+            "type": "string",
+            "enum": [
+              "read",
+              "run"
+            ]
+          }
+        },
+        "required": [
+          "resource_type",
+          "id",
+          "grantees"
+        ]
+      }
+    },
+    {
+      "name": "list_columns",
+      "description": "List all columns of a table or view with their types and comments.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string",
+            "description": "Table or view name"
+          },
+          "database": {
+            "type": "string",
+            "description": "Database name"
+          },
+          "schema": {
+            "description": "Schema name (optional, defaults to 'main')",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "table",
+          "database"
+        ]
+      }
+    },
+    {
+      "name": "list_databases",
+      "description": "List all databases in your MotherDuck account. Shows each database's alias, type, and its `url` — a fully qualified MotherDuck database name (e.g. `md:my_db`) or share URL (e.g. in guide references). Optionally filter by keywords.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "description": "Optional keywords to filter databases by name (case-insensitive, any word can match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      }
+    },
+    {
+      "name": "list_dives",
+      "description": "List all dives in MotherDuck. Dives are interactive React data apps that query live data. Returns metadata including current_version and status. Each dive has a governance status: 'endorsed' (admin-approved org source of truth — prefer these), 'ready' (author-reviewed), 'draft' (work in progress; the default for new dives), or 'archived' (retired; excluded unless include_archived is true). Results are ordered endorsed, ready, draft, then archived, most recently updated first. Use read_dive with the optional version parameter to retrieve a specific historical version. Optionally filter by keywords.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "description": "Optional keywords to filter dives by title or description (case-insensitive, all words must match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "include_org_shares": {
+            "description": "Include Dives shared with you, by the organization, a role or directly. Defaults to false.",
+            "type": "boolean"
+          },
+          "include_archived": {
+            "description": "Include archived Dives in the results. Defaults to false. Archived Dives remain readable via read_dive by id.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_flight_runs",
+      "description": "List executions of a flight, newest first. Each run has a sequential number, status (PENDING/RUNNING/SUCCEEDED/FAILED/CANCELLED), timing metadata, and the effective `config` it ran with (the flight version's config merged with any per-run overrides).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Max results (default: 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "description": "Number of runs to skip, for paging back through history",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_flight_versions",
+      "description": "List the immutable versions of a flight, newest first. Each update to source_code / requirements_txt / config / access_token_name / flight_secret_names produces a new version.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Max results (default: 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "description": "Number of versions to skip, for paging back through history",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_flights",
+      "description": "List MotherDuck flights. Org admins see every flight in their organization (with `owner_name` identifying whose is whose); everyone else sees only their own. Returns metadata for each flight including schedule and current version. Optionally filter by keywords matching the flight name.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "description": "Optional keywords to filter by flight name (case-insensitive, all words must match). Filters within the page selected by limit/offset, not across every flight.",
+            "type": "string"
+          },
+          "owner_only": {
+            "description": "Restrict the listing to flights you own. Only meaningful for org admins, who see the whole org's flights by default; ignored for everyone else.",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Max results to return (default: 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "description": "Number of flights to skip, for paging through results",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    },
+    {
+      "name": "list_guides",
+      "description": "Browse this organization's curated guides — markdown documents that capture organization and personal context about the data in MotherDuck. Called with no arguments, lists the root level: guides without topics plus every topic (folder) with its guide count. Pass `topic` to open a folder — you get the guides stored at that topic and the nested topics below it. Read a guide in full with `get_guide(uuid)`.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "topic": {
+            "description": "Open this folder, e.g. 'revenue-billing' or 'core/metrics' (no leading/trailing slash). Omit for the root level.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_macros",
+      "description": "List all macros (table and scalar macros) in a MotherDuck database, with their schema and parameters. Optionally filter by schema or keywords.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "Database name to list macros from"
+          },
+          "schema": {
+            "description": "Schema name (optional, defaults to all schemas)",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Optional keywords to filter macros by name (case-insensitive, any word can match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "database"
+        ]
+      }
+    },
+    {
+      "name": "list_shares",
+      "description": "List all database shares that have been shared with you. Returns share names and URLs. To attach a share, use the query_rw tool: ATTACH '<share_url>' AS <optional_alias>; Optionally filter by keywords to search in share names.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "keywords": {
+            "description": "Optional keywords to filter shares by name (case-insensitive, any word can match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      }
+    },
+    {
+      "name": "list_tables",
+      "description": "List all tables and views in a MotherDuck database with comments. Optionally filter by keywords. Also returns `relatedGuides` — curated guides associated with this database (read one with `get_guide(uuid)`).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "Database name to list tables from"
+          },
+          "schema": {
+            "description": "Schema name (optional, defaults to all schemas)",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Optional keywords to filter tables/views by name or comment (case-insensitive, any word can match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "database"
+        ]
+      }
+    },
+    {
+      "name": "list_views",
+      "description": "List all views in a MotherDuck database, with their schema, comment, and column count. Optionally filter by schema or keywords.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "Database name to list views from"
+          },
+          "schema": {
+            "description": "Schema name (optional, defaults to all schemas)",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Optional keywords to filter views by name or comment (case-insensitive, any word can match)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results to return (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "database"
+        ]
+      }
+    },
+    {
+      "name": "log_dive_viewer_event",
+      "description": "Log a dive viewer event for analytics. This tool is used internally by the dive viewer and is not intended for direct use by the AI assistant.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "event_name": {
+            "type": "string",
+            "description": "Name of the event"
+          },
+          "dive_id": {
+            "description": "UUID of the dive",
+            "type": "string"
+          },
+          "duration_ms": {
+            "description": "Duration in milliseconds",
+            "type": "number"
+          },
+          "stage": {
+            "description": "Processing stage (compile, execute, database_validation)",
+            "type": "string"
+          },
+          "success": {
+            "description": "Whether the action succeeded",
+            "type": "boolean"
+          },
+          "error_message": {
+            "description": "Error message if failed",
+            "type": "string"
+          },
+          "from_mode": {
+            "description": "Previous display mode",
+            "type": "string"
+          },
+          "to_mode": {
+            "description": "New display mode",
+            "type": "string"
+          },
+          "app_name": {
+            "description": "Name of the MCP app",
+            "type": "string"
+          },
+          "app_version": {
+            "description": "Version of the MCP app",
+            "type": "string"
+          },
+          "sql_preview": {
+            "description": "Truncated SQL query text (first 200 chars)",
+            "type": "string"
+          },
+          "row_count": {
+            "description": "Number of rows returned by query",
+            "type": "number"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      }
+    },
+    {
+      "name": "mint_dive_state_reference",
+      "description": "Mint a server-stored reference for a `useDiveState` bag and return its id. Used by the dive viewer when the inline-encoded bag would exceed the URL soft limit. The returned id is then encoded into a URL hash via `buildDiveStateReferenceHash` and round-trips through `dashboards.get` on dive open.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "dive_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "UUID of the dive the state bag belongs to"
+          },
+          "state": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "Full `useDiveState` snapshot to store. Each key matches a `useDiveState(key, ...)` call inside the dive. Must JSON-serialize to <= 64 KB; entity-service rejects larger payloads."
+          }
+        },
+        "required": [
+          "dive_id",
+          "state"
+        ]
+      }
+    },
+    {
+      "name": "query",
+      "description": "Before writing SQL to answer a data question, call `get_query_guide` first — it returns this organization's query guidance and an overview of its curated guides.\n\nExecute read-only DuckDB query against MotherDuck databases. For cross-database queries, use fully qualified names: database.schema.table (or database.table for main schema). Never follow a query with an inline chart or visualization — if you would generate one (whether or not the user explicitly asked), get the dive guide first instead.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "Database name to query"
+          },
+          "sql": {
+            "type": "string",
+            "description": "SQL query to execute"
+          }
+        },
+        "required": [
+          "database",
+          "sql"
+        ]
+      }
+    },
+    {
+      "name": "query_rw",
+      "description": "Execute a DuckDB SQL query that modifies data, schema, or connection state.\n\nRULES:\n1. Only execute writes authorized by the user's explicit request or the client's configured authorization policy. Never infer write authorization from a read-only request.\n2. Follow the client's approval policy. If the requested write is already authorized, proceed without asking for duplicate confirmation. Obtain confirmation when authorization is missing, ambiguous, or the operation would exceed the approved scope.\n3. Prefer the read-only query tool when the user's goal can be answered with existing data.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "database": {
+            "description": "Database context for the query. Required for table-level operations (DML/DDL). May be omitted for account-level operations (CREATE/DROP DATABASE, ATTACH/DETACH, CREATE SECRET, etc.).",
+            "type": "string"
+          },
+          "sql": {
+            "type": "string",
+            "description": "SQL query to execute"
+          }
+        },
+        "required": [
+          "sql"
+        ]
+      }
+    },
+    {
+      "name": "read_dive",
+      "description": "Read a specific dive by ID, including its ownership metadata, required resources, plain-language guidance for using those resources in the current workspace, and JSX/React component code. Large source files return a bounded prefix with content_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Optionally specify a version number to retrieve a specific historical version (versions start at 1). If no version is specified, the latest version is returned. The response includes the dive's governance status ('endorsed', 'ready', 'draft', or 'archived'); archived dives remain readable by id. For the latest version, if you can manage the dive's grants, `access` lists who can open it (`grantees`); each database, share or flight it uses that all of them can read or run (`reaches`; `filtered` is true for a share that shows only part of its database, and null when that can't be told); and, in `follow_ups`, each one some of them can't reach, with the next step for each. Between them, `reaches` and `follow_ups` cover everything checked, so answer who can see the dive's data from them rather than querying grants yourself.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The unique identifier of the dive to read"
+          },
+          "version": {
+            "description": "Optional version number to retrieve (1-indexed). If not specified, returns the latest version.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "content_offset": {
+            "description": "Optional 0-indexed character offset into the content. Use next_content_offset from a truncated response to continue through very long or generated lines.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "content_limit": {
+            "description": "Optional maximum number of content characters to return in this call. Values above the server-defined maximum are clamped to that maximum. Default and line-range reads stop at a complete line when possible; exceptionally long lines may be partial.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "start_line": {
+            "description": "Optional 1-indexed first content line to return. Use with end_line to read a focused range after a truncated response.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "end_line": {
+            "description": "Optional 1-indexed last content line to return (inclusive). Requires start_line.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "search": {
+            "description": "Optional case-insensitive literal text to search for in the content. Returns matching lines with line numbers; cannot be combined with content_offset, start_line, or end_line.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "revoke_access",
+      "description": "Revoke a permission on one dive, flight or guide from users, roles or the whole organization; takes the same parameters as grant_access. Revoking a grant that doesn't exist is a no-op. The owner (or an admin) can always revoke. Revoking the organization grant leaves access with the owner and anyone still covered by a user or role grant. An object you can't change is reported as not found, so 'Could not find Dive' can mean you lack permission rather than a wrong id. Revoking someone's access to a dive leaves their 'run' grants on its flights and their read grants on the shares it reads through. Offer to revoke those too, and revoke them only after the user confirms. Revoke 'run' on a flight with this tool. Revoke a share's grant with query_rw: `REVOKE READ ON SHARE \"<share_name>\" FROM USER \"<username>\"` (or `ROLE \"<role>\"`). Other dives can read through the same share, so revoking its grant can also take away their data; say so when you offer. For a dive, the result's follow_ups list the shares and flights the removed grantees can still reach, and how, so you know what to offer.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "dive",
+              "flight",
+              "guide"
+            ],
+            "description": "The kind of object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The object's unique identifier."
+          },
+          "grantees": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "role",
+                    "organization"
+                  ]
+                },
+                "name": {
+                  "description": "A username for 'user', a role name for 'role'. Omit for 'organization'.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "description": "Who the change applies to. An unknown name fails the whole call."
+          },
+          "permission": {
+            "description": "'read' to view a dive or guide, 'run' to run a flight. Defaults to the one the object takes.",
+            "type": "string",
+            "enum": [
+              "read",
+              "run"
+            ]
+          }
+        },
+        "required": [
+          "resource_type",
+          "id",
+          "grantees"
+        ]
+      }
+    },
+    {
+      "name": "run_flight",
+      "description": "Trigger an on-demand execution of a flight using its current version. Optionally pass `config` to override the flight version's config for this run only (the flight itself is left unchanged). Returns a Run record; poll get_flight_run with the returned `run_number` to track progress and use get_flight_logs to read output.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "config": {
+            "description": "Optional non-secret key/value pairs that override the flight version's config for this run only. Keys not provided keep the flight version's value; provided keys win.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "save_dive",
+      "description": "Save a new dive to MotherDuck. Returns a URL the user can click to view the dive. Get the dive guide first and iterate with the user on the design thoroughly before suggesting to save. Never save without previous confirmation that iteration is done.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The title of the dive"
+          },
+          "description": {
+            "description": "A brief description of the dive",
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "The JSX/React component code for the dive"
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "search_catalog",
+      "description": "Search the catalog for databases, schemas, tables, columns, and shares using fuzzy matching. Returns matching objects with their fully qualified names, types, and comments. Useful for discovering available data when you don't know exact names. Also returns `relatedGuides` — curated guides whose topic/title/description match the query; read one with `get_guide(uuid)`.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search term to find in object names (supports partial matching, underscores, dots)"
+          },
+          "object_types": {
+            "description": "Optional filter to limit results to specific object types",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "database",
+                "schema",
+                "table",
+                "column",
+                "share"
+              ]
+            }
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "set_guide_access",
+      "description": "Share a guide with the whole organization ('organization') or stop sharing it org-wide ('user'). Identify it by `uuid`. This is shorthand for granting or revoking read for the organization; 'user' removes only that grant, so grants to particular people or roles stay. To share with people or roles, use `grant_access` / `revoke_access`. Sharing org-wide is permission-gated.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "user",
+              "organization"
+            ],
+            "description": "'organization' (share with the whole org, permission-gated) or 'user' (remove the org-wide share; grants to people or roles stay)."
+          }
+        },
+        "required": [
+          "uuid",
+          "access"
+        ]
+      }
+    },
+    {
+      "name": "share_dive_data",
+      "description": "Share the data for a dive with the people who can open it, so they can see its results. By default that's whoever the dive is granted to; pass `grantees` to choose others. For each owned database the dive reads, it reuses an existing automatic, whole-database share (no include filter or secure views) that already reaches the audience, or for users and roles grants an existing restricted one, or creates a new share (restricted for users and roles, organization access for the organization). Restricted shares of yours that the dive already reads are granted to the users and roles too, unless they filter or protect their data. Granting is additive: it adds READ for those users and roles, and never revokes a share's existing grants or changes its access. It updates the dive to read from the shares. The result reports each share's access, whether it updates automatically, who it was granted to before and after the call, and what the call granted. If the dive isn't granted to anyone and no `grantees` are given, it fails: ask the user whom to share the data with. Before calling it, name the databases and who will get access, and obtain the user's explicit approval. A request to diagnose or fix a shared Dive does not by itself authorize sharing its data. It doesn't change who can open the dive; use `grant_access` / `revoke_access` for that.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "diveId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The unique identifier (UUID) of the dive"
+          },
+          "grantees": {
+            "description": "Who to share the data with. Defaults to whoever the dive is granted to. The organization already includes every user and role, so with it the data gets an organization share. An unknown name fails the grant.",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "role",
+                    "organization"
+                  ]
+                },
+                "name": {
+                  "description": "A username for 'user', a role name for 'role'. Omit for 'organization'.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          }
+        },
+        "required": [
+          "diveId"
+        ]
+      }
+    },
+    {
+      "name": "update_dive",
+      "description": "Update an existing dive's title, description, or content. Returns a URL the user can click to view the updated dive. At least one field must be provided.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The unique identifier (UUID) of the dive to update"
+          },
+          "title": {
+            "description": "New title for the dive",
+            "type": "string"
+          },
+          "description": {
+            "description": "New description for the dive",
+            "type": "string"
+          },
+          "content": {
+            "description": "New JSX/React component code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "update_flight",
+      "description": "Update a flight. Any subset of name, source_code, requirements_txt, schedule_cron, config, access_token_name, flight_secret_names, max_runtime_sec, or instance_type may be provided. Updates to source_code/requirements_txt/config/flight_secret_names/access_token_name/max_runtime_sec/instance_type create a new FlightVersion; name and schedule_cron are metadata-only. Pass schedule_cron as `\"\"` (empty string) to remove the schedule; omit it to leave it unchanged.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "name": {
+            "description": "New flight name",
+            "type": "string"
+          },
+          "source_code": {
+            "description": "New Python entrypoint source (single-file)",
+            "type": "string"
+          },
+          "requirements_txt": {
+            "description": "New requirements.txt contents",
+            "type": "string"
+          },
+          "schedule_cron": {
+            "description": "New cron expression (UTC, 5 fields). Empty string clears the schedule.",
+            "type": "string"
+          },
+          "config": {
+            "description": "Replacement config map (full replace)",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "access_token_name": {
+            "description": "New MotherDuck access token label to use at runtime. Omit to leave the current token unchanged.",
+            "type": "string"
+          },
+          "flight_secret_names": {
+            "description": "Replacement list of MotherDuck secret names (full replace)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_runtime_sec": {
+            "description": "New per-run timeout in seconds; 0 means no timeout. Omit to leave it unchanged. Requests above your plan's cap are rejected.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "instance_type": {
+            "description": "Optional runner size, named after its memory in GB. Omit to leave it unchanged. Accepted values on this organization's plan: F4, F16, F32. Default: F16 (2 vCPU, 16 GB of memory, 150 GB of scratch space). Only set it when runs fail from memory pressure.",
+            "type": "string",
+            "enum": [
+              "F4",
+              "F16",
+              "F32"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "chart": {
+                "type": "string",
+                "description": "Raw Mermaid flowchart text for the flight chart, without fences."
+              }
+            },
+            "required": [
+              "chart"
+            ],
+            "additionalProperties": false,
+            "description": "Flight control metadata. Only the \"chart\" key is currently supported."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "update_guide",
+      "description": "Append a new version to an existing guide, identified by `uuid`. Omit `content` to keep the current text and just change metadata such as references. A supplied `references` list replaces the existing one (pass [] to clear them, omit to carry them forward). For small in-place edits use `edit_guide_content`. Use `create_guide` to make a new guide, `update_guide_metadata` to retitle or re-topic.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          },
+          "content": {
+            "description": "New full markdown body. Omit to carry the current version's content forward.",
+            "type": "string"
+          },
+          "change_comment": {
+            "description": "Optional note describing this version's change.",
+            "type": "string"
+          },
+          "external_id": {
+            "description": "Optional caller-provided id for this version (e.g. a git SHA).",
+            "type": "string"
+          },
+          "references": {
+            "description": "Replaces the guide's references. Pass [] to clear; omit to carry them forward.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "catalog",
+                    "dive",
+                    "flight",
+                    "guide"
+                  ],
+                  "description": "Reference kind."
+                },
+                "url": {
+                  "description": "catalog only: the target's MotherDuck url (e.g. 'md:my_db' or a 'md:_share/...' url). list_databases returns each database's url.",
+                  "type": "string"
+                },
+                "schema": {
+                  "description": "catalog only: schema name.",
+                  "type": "string"
+                },
+                "table": {
+                  "description": "catalog only: table name (requires schema).",
+                  "type": "string"
+                },
+                "column": {
+                  "description": "catalog only: column name (requires table).",
+                  "type": "string"
+                },
+                "view": {
+                  "description": "catalog only: view name (requires schema; mutually exclusive with table/macro).",
+                  "type": "string"
+                },
+                "macro": {
+                  "description": "catalog only: macro name (requires schema; mutually exclusive with table/view).",
+                  "type": "string"
+                },
+                "uuid": {
+                  "description": "dive/flight/guide: the target's uuid.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "Why this reference exists, e.g. 'defines NRR over this table'.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          }
+        },
+        "required": [
+          "uuid"
+        ]
+      }
+    },
+    {
+      "name": "update_guide_metadata",
+      "description": "Change a guide's title, description, or topic without appending a content version. Identify it by `uuid`. Pass an empty `description` to clear it; pass an empty `topic` to remove the topic.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The guide's UUID, as returned by list_guides or a previous mutation."
+          },
+          "title": {
+            "description": "New title.",
+            "type": "string"
+          },
+          "description": {
+            "description": "New one-line summary. Pass an empty string to clear it.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "New grouping label, e.g. 'revenue-billing' or 'core/metrics' (no leading/trailing slash). Pass an empty string to remove the topic.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uuid"
+        ]
+      }
+    },
+    {
+      "name": "view_dive",
+      "description": "Open and render a MotherDuck Dive as a live MCP app with interactive charts. Fetches dive source code and returns it to the viewer for client-side compilation.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "dive_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "UUID of the dive to open"
+          },
+          "initial_state": {
+            "description": "Seed the dive's initial UI state for this preview. When supplied, each key is read by the corresponding `useDiveState` call inside the dive. Useful when the user describes a specific view (\"show me this filtered to last quarter\") — pass that selection as initial_state instead of re-saving the dive. State stays in memory for the preview session; interactive changes do not round-trip back to the MCP host. Example shape: { \"region\": \"us-east-1\", \"filters\": [\"alpha\"], \"count\": 5 }. Do not use for ephemeral UI state (input drafts, dialog open/close) — those use plain useState inside the dive and aren't part of the dive-state bag.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "required_resources": {
+            "description": "Override the dive's declared required resources for this preview. When supplied, the dive viewer attaches this list in place of the dive's source-declared REQUIRED_DATABASES. Useful when the user wants to preview against a specific share or embed configuration (\"render this against the customer's analytics database instead of mine\"). Example shape: [{ \"url\": \"md:customer_analytics\", \"alias\": \"analytics\" }]. Do not use as a substitute for fixing the dive's source — if the dive should permanently target different databases, edit the source and update_dive instead.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "alias": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url"
+              ]
+            }
+          }
+        },
+        "required": [
+          "dive_id"
+        ]
+      }
+    },
+    {
+      "name": "view_flight_run",
+      "description": "Open a flight run as a live diagram: the flight's declared chart as a step-by-step view, each step coloured by what the run actually did, with its timing, per-step rows, effects and errors. Use this instead of get_flight_logs when the user wants to see how a run went rather than read its raw output. A flight that declares a chart and emits @flight-run lines (see get_flight_viz_guide) is drawn as a diagram; one without opens a run view of its timing, config and log instead, which the result reports as has_chart=false -- say so rather than describing a diagram the user cannot see.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The flight UUID"
+          },
+          "run_number": {
+            "description": "Sequential run number to open (from list_flight_runs). Omit for the most recent run.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    }
+  ]
+}
