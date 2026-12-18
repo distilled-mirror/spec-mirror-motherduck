@@ -9,7 +9,7 @@ If your environment provides MCP tools, use the MotherDuck MCP `ask_docs_questio
 ## Child contexts
 
 - [Core tools full context](https://motherduck.com/docs/sql-reference/mcp/core/llms-full.txt): Query your databases, explore schemas and shares, search the catalog, and ask documentation questions through the MotherDuck MCP server. (10 pages; 28,350 bytes; ~7,085 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/core/llms.txt).
-- [Dives full context](https://motherduck.com/docs/sql-reference/mcp/dives/llms-full.txt): Create, read, update, share, and render Dives — interactive data visualizations — through the MotherDuck MCP server. To choose who can open a Dive, use grant_access and revoke_access, listed with the Flight tools. (8 pages; 34,678 bytes; ~8,666 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/dives/llms.txt).
+- [Dives full context](https://motherduck.com/docs/sql-reference/mcp/dives/llms-full.txt): Create, read, update, share, and render Dives — interactive data visualizations — through the MotherDuck MCP server. To choose who can open a Dive, use grant_access and revoke_access, listed with the Flight tools. (8 pages; 34,491 bytes; ~8,620 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/dives/llms.txt).
 - [Flights full context](https://motherduck.com/docs/sql-reference/mcp/flights/llms-full.txt): Create, schedule, run, and monitor Flights — scheduled Python jobs on MotherDuck compute — through the MotherDuck MCP server. (16 pages; 45,511 bytes; ~11,350 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/flights/llms.txt).
 - [Guides full context](https://motherduck.com/docs/sql-reference/mcp/guides/llms-full.txt): Create, read, update, and manage Guides — markdown documents that capture your organization's metric definitions, join conventions, and domain context so AI agents write accurate SQL — through the MotherDuck MCP server. (9 pages; 32,412 bytes; ~8,072 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/guides/llms.txt).
 
@@ -1647,19 +1647,17 @@ Source: https://motherduck.com/docs/sql-reference/mcp/dives/save-dive
 
 # save_dive
 > Save a new Dive to your MotherDuck workspace
-Save a new [Dive](/docs/key-tasks/dives) to MotherDuck. Returns a URL to the Dive in MotherDuck as a link that the user can click to view the Dive.
+Save a [Dive](/key-tasks/dives/) to MotherDuck and return its URL.
 
 ## Description
 
 The `save_dive` tool creates a new Dive in your MotherDuck workspace. It accepts a title, optional description, and the JSX/React component code. Before saving, the tool validates the code to check for common issues like invalid SQL queries or missing exports.
 
-After saving, the tool analyzes which databases the Dive queries. If any referenced databases are not yet shared with your organization, it prompts you to use [`share_dive_data`](../share-dive-data) so the people you share the Dive with can see its data.
-
-A new Dive is private until you share it. See [`GRANT READ ON DIVE`](/sql-reference/motherduck-sql-reference/dives/grant-read-on-dive) or the [`grant_access`](/sql-reference/mcp/flights/grant-access) tool.
-
 Call [`get_dive_guide`](../get-dive-guide) first to learn the required JSX/React format.
 
-Saved Dives have organization-wide visibility by default, independently of access to their underlying data. This tool has no `access` or `visibility` parameter. For tenant isolation and branded result handling, see [White-label the MotherDuck MCP server](/key-tasks/ai-and-motherduck/mcp-workflows/white-label-mcp-server/#step-4-choose-how-dives-render).
+The Dive starts private to its owner. This tool has no `access` or `visibility` parameter. To let others open the Dive, use the [Share dialog](/key-tasks/dives/#choose-who-can-open-a-dive), [`GRANT READ ON DIVE`](/sql-reference/motherduck-sql-reference/dives/grant-read-on-dive/), or [`grant_access`](/sql-reference/mcp/flights/grant-access/).
+
+Viewers also need access to the data the Dive queries. Review the intended audience and sources before using [`share_dive_data`](../share-dive-data). It can grant access to entire databases or shares. For tenant isolation, see [White-label the MotherDuck MCP server](/key-tasks/ai-and-motherduck/mcp-workflows/white-label-mcp-server/#step-4-choose-how-dives-render).
 
 ## Input parameters
 
