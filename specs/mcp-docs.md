@@ -10,7 +10,7 @@ If your environment provides MCP tools, use the MotherDuck MCP `ask_docs_questio
 
 - [Core tools full context](https://motherduck.com/docs/sql-reference/mcp/core/llms-full.txt): Query your databases, explore schemas and shares, search the catalog, and ask documentation questions through the MotherDuck MCP server. (10 pages; 28,350 bytes; ~7,085 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/core/llms.txt).
 - [Dives full context](https://motherduck.com/docs/sql-reference/mcp/dives/llms-full.txt): Create, read, update, share, and render Dives — interactive data visualizations — through the MotherDuck MCP server. To choose who can open a Dive, use grant_access and revoke_access, listed with the Flight tools. (8 pages; 34,491 bytes; ~8,620 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/dives/llms.txt).
-- [Flights full context](https://motherduck.com/docs/sql-reference/mcp/flights/llms-full.txt): Create, schedule, run, and monitor Flights — scheduled Python jobs on MotherDuck compute — through the MotherDuck MCP server. (16 pages; 45,511 bytes; ~11,350 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/flights/llms.txt).
+- [Flights full context](https://motherduck.com/docs/sql-reference/mcp/flights/llms-full.txt): Create, schedule, run, and monitor Flights — scheduled Python jobs on MotherDuck compute — through the MotherDuck MCP server. (16 pages; 48,053 bytes; ~11,986 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/flights/llms.txt).
 - [Guides full context](https://motherduck.com/docs/sql-reference/mcp/guides/llms-full.txt): Create, read, update, and manage Guides — markdown documents that capture your organization's metric definitions, join conventions, and domain context so AI agents write accurate SQL — through the MotherDuck MCP server. (9 pages; 32,412 bytes; ~8,072 tokens). [Index](https://motherduck.com/docs/sql-reference/mcp/guides/llms.txt).
 
 ## Included documentation
@@ -25,7 +25,7 @@ Source: https://motherduck.com/docs/sql-reference/mcp/mcp
 MotherDuck offers a **remote MCP server** (fully managed, read-write) and a [**local MCP server**](#local-mcp-server) (fully customizable, self-hosted) that let AI assistants query and explore your MotherDuck databases using the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/).
 
 :::info[Connection URL]
-The remote MCP server is hosted at `https://api.motherduck.com/mcp`. Most clients connect through OAuth automatically; clients that need a manual configuration use this URL with an HTTP transport.
+The remote MCP server is hosted at `https://api.motherduck.com/mcp`. Most clients connect through OAuth automatically; clients that need a manual configuration use this URL with an HTTP transport. If your client asks for a client ID or secret, [register an OAuth client](/key-tasks/ai-and-motherduck/mcp-workflows/register-oauth-client/).
 :::
 
 For step-by-step setup instructions for all supported clients (Claude, ChatGPT, Cursor, Claude Code, and others), see [Connect to the MotherDuck MCP server](/key-tasks/ai-and-motherduck/mcp-workflows/mcp-setup/).
@@ -2223,7 +2223,17 @@ The corresponding SQL function is [`MD_LIST_FLIGHTS`](/sql-reference/motherduck-
       "status": string,                // Flight status, for example ACTIVE
       "schedule_status": string|null,  // Schedule status, for example ACTIVE
       "current_version": number,
-      "owner_name": string|null        // The user who owns the Flight
+      "owner_name": string|null,       // The user who owns the Flight
+      "github_link": {                 // The GitHub folder the Flight syncs from; null when not linked
+        "repo_full_name": string,
+        "ref": string,                 // For example refs/heads/main
+        "path": string,
+        "include_config": boolean,
+        "include_schedule": boolean,
+        "state": string,               // in_sync, syncing, sync_failed, folder_not_found, broken, or paused
+        "last_synced_sha": string|null,
+        "error": string|null
+      } | null
     }
   ],
   "count": number,
@@ -2294,6 +2304,16 @@ The SQL equivalent is [`MD_GET_FLIGHT`](/sql-reference/motherduck-sql-reference/
     "schedule_status": string|null,
     "current_version": number,
     "owner_name": string|null,       // The user who owns the Flight
+    "github_link": {                 // The GitHub folder the Flight syncs from; null when not linked
+      "repo_full_name": string,
+      "ref": string,                 // For example refs/heads/main
+      "path": string,
+      "include_config": boolean,
+      "include_schedule": boolean,
+      "state": string,               // in_sync, syncing, sync_failed, folder_not_found, broken, or paused
+      "last_synced_sha": string|null,
+      "error": string|null
+    } | null,
     "version_info": {
       "version_id": string,
       "flight_id": string,
@@ -2305,7 +2325,17 @@ The SQL equivalent is [`MD_GET_FLIGHT`](/sql-reference/motherduck-sql-reference/
       "access_token_name": string,
       "flight_secret_names": string[],
       "metadata": { "chart": string }, // The run chart for the Flight Explainer; {} when none was ever saved, chart "" after it is cleared
-      "max_runtime_sec": number      // Per-run timeout in seconds; 0 means none
+      "max_runtime_sec": number,     // Per-run timeout in seconds; 0 means none
+      "instance_type": string|null,
+      "origin": {                    // The GitHub folder and commit the version was read from; null otherwise
+        "github": {
+          "repo_full_name": string,
+          "path": string,
+          "ref": string,
+          "commit_sha": string,
+          "commit_subject": string|null
+        }
+      } | null
     }
   },
   "error": string
@@ -2338,7 +2368,7 @@ Source: https://motherduck.com/docs/sql-reference/mcp/flights/list-flight-versio
 
 # list_flight_versions
 > List the version history of a Flight, newest first.
-List every immutable version of a [Flight](/concepts/compute/flights), newest first. Each update to `source_code`, `requirements_txt`, `config`, `access_token_name`, `flight_secret_names`, or the chart in `metadata` produces a fresh version. Sending the same chart again does not. Updates to `name` or `schedule_cron` are metadata-only and do not appear here.
+List every immutable version of a [Flight](/concepts/compute/flights), newest first. Each update to `source_code`, `requirements_txt`, `config`, `access_token_name`, `flight_secret_names`, or the chart in `metadata` produces a fresh version. Sending the same chart again does not. Updates to `name` or `schedule_cron` are metadata-only and do not appear here. Deploys and syncs from GitHub also write versions; see [`MD_UPDATE_FLIGHT_FROM_GITHUB`](/sql-reference/motherduck-sql-reference/flights/md-update-flight-from-github).
 
 ## Description
 
@@ -2367,7 +2397,16 @@ Use `list_flight_versions` to browse what changed between versions, or to find t
       "flight_secret_names": string[],
       "config": { "<key>": "<value>" },
       "max_runtime_sec": number,
-      "instance_type": string|null
+      "instance_type": string|null,
+      "origin": {                    // The GitHub folder and commit the version was read from; null otherwise
+        "github": {
+          "repo_full_name": string,
+          "path": string,
+          "ref": string,
+          "commit_sha": string,
+          "commit_subject": string|null
+        }
+      } | null
     }
   ],
   "count": number,
@@ -2477,6 +2516,14 @@ Update a [Flight](/concepts/compute/flights). Any subset of `name`, `source_code
 
 Updates to `source_code`, `requirements_txt`, `config`, `flight_secret_names`, `access_token_name`, `max_runtime_sec`, `instance_type`, or the chart in `metadata` produce a new `FlightVersion`. Updates to `name` or `schedule_cron` are metadata-only. Sending the chart the Flight already has does not create a version.
 
+On a Flight [linked to GitHub](/sql-reference/motherduck-sql-reference/flights/md-link-flight-to-github#behavior) whose link isn't paused, changing a field the link syncs fails with an error like this:
+
+```text
+Flight "daily-load" is linked to acme/pipelines@main:flights/daily-load, which sets its source code. Change it in GitHub, or pause or unlink the link first.
+```
+
+When the link is broken, the advice reads "Reconnect GitHub to change it there". When the folder is missing, it reads "Restore the folder in GitHub to change it there".
+
 You are responsible for the code you run and the packages it installs. Flights does not scan customer code or dependencies. Avoid untrusted packages, pin dependency versions, and treat dependency installs as a supply-chain risk.
 
 ## Description
@@ -2554,6 +2601,8 @@ Source: https://motherduck.com/docs/sql-reference/mcp/flights/edit-flight-source
 # edit_flight_source
 > Edit a Flight's source code with one or more find-and-replace operations, producing a new version.
 Edit a [Flight](/concepts/compute/flights)'s `source_code` by applying one or more text replacements, then save as a new `FlightVersion`. The tool reads the current source, applies the edits in sequence, validates the result, and persists.
+
+On a Flight [linked to GitHub](/sql-reference/motherduck-sql-reference/flights/md-link-flight-to-github#behavior) whose link isn't paused, editing fails, because the link syncs the source.
 
 You are responsible for the code you run. Flights does not scan customer code. Avoid untrusted code and treat source edits as a security-sensitive change.
 

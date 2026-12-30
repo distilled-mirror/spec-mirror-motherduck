@@ -97,12 +97,10 @@
             "maximum": 9007199254740991
           },
           "instance_type": {
-            "description": "Optional runner size, named after its memory in GB. Omit to use the plan default. Accepted values on this organization's plan: F4, F16, F32. Default: F16 (2 vCPU, 16 GB of memory, 150 GB of scratch space). Only set it when runs fail from memory pressure.",
+            "description": "Optional runner size, named after its memory in GB. Omit to use the plan default. This organization's plan runs every Flight on F4 (0.5 vCPU, 4 GB of memory, 20 GB of scratch space) and accepts no other size, so leave this out.",
             "type": "string",
             "enum": [
-              "F4",
-              "F16",
-              "F32"
+              "F4"
             ]
           },
           "metadata": {
@@ -494,7 +492,7 @@
     },
     {
       "name": "get_flight",
-      "description": "Fetch a flight by UUID. Returns metadata plus a version snapshot (source code, requirements, config, secret names, token name). Large source files return a bounded prefix with source_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Omit `version` to get the current version; pass a 1-indexed version number to inspect history.",
+      "description": "Fetch a flight by UUID. Returns metadata plus a version snapshot (source code, requirements, config, secret names, token name). `github_link` is the GitHub folder the flight syncs from, null when it isn't linked; `version_info.origin` is the GitHub folder and commit the version was read from, null when it wasn't. Large source files return a bounded prefix with source_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Omit `version` to get the current version; pass a 1-indexed version number to inspect history.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -659,7 +657,7 @@
     },
     {
       "name": "get_guide",
-      "description": "Load a guide by uuid. Guides are curated markdown documents about this organization's data (metric definitions, conventions, pitfalls). Large guides return a bounded prefix with content_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Find a guide's uuid with `list_guides` or via `get_query_guide` (start there before writing SQL), `get_dive_guide`, or `get_flight_guide`.",
+      "description": "Load a guide by uuid. Guides are curated markdown documents about this organization's data (metric definitions, conventions, pitfalls). Large guides return a bounded prefix with content_read metadata; continue from next_content_offset, use start_line/end_line for a focused range, or search for matching lines. Find a guide's uuid with `list_guides` or via `get_query_guide` (start there before writing SQL), `get_dive_guide`, or `get_flight_guide`. For a guide you own, `grantees` lists who it's granted to: users, roles or the organization, each with its permission. You can always open it, and an empty list means no one else can. `access` only says whether the whole organization has a grant ('organization') or not ('user'), so answer who can open a guide from `grantees`; without them, run `md_list_guide_grantees('<uuid>'::UUID)` with `query`.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -910,7 +908,7 @@
     },
     {
       "name": "list_flight_versions",
-      "description": "List the immutable versions of a flight, newest first. Each update to source_code / requirements_txt / config / access_token_name / flight_secret_names produces a new version.",
+      "description": "List the immutable versions of a flight, newest first. Each update to source_code / requirements_txt / config / access_token_name / flight_secret_names produces a new version. Each version's `origin` is the GitHub folder and commit it was read from, null when it wasn't.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -942,7 +940,7 @@
     },
     {
       "name": "list_flights",
-      "description": "List MotherDuck flights. Org admins see every flight in their organization (with `owner_name` identifying whose is whose); everyone else sees only their own. Returns metadata for each flight including schedule and current version. Optionally filter by keywords matching the flight name.",
+      "description": "List MotherDuck flights. Org admins see every flight in their organization (with `owner_name` identifying whose is whose); everyone else sees only their own. Returns metadata for each flight including schedule, current version and `github_link` (the GitHub folder it syncs from, null when it isn't linked). Optionally filter by keywords matching the flight name.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -973,7 +971,7 @@
     },
     {
       "name": "list_guides",
-      "description": "Browse this organization's curated guides — markdown documents that capture organization and personal context about the data in MotherDuck. Called with no arguments, lists the root level: guides without topics plus every topic (folder) with its guide count. Pass `topic` to open a folder — you get the guides stored at that topic and the nested topics below it. Read a guide in full with `get_guide(uuid)`.",
+      "description": "Browse this organization's curated guides — markdown documents that capture organization and personal context about the data in MotherDuck. Called with no arguments, lists the root level: guides without topics plus every topic (folder) with its guide count. Pass `topic` to open a folder — you get the guides stored at that topic and the nested topics below it. Read a guide in full with `get_guide(uuid)`. A guide's `access` only says whether the whole organization can read it ('organization') or not ('user'); to find out who can open a guide, use `get_guide`.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1440,7 +1438,7 @@
     },
     {
       "name": "set_guide_access",
-      "description": "Share a guide with the whole organization ('organization') or stop sharing it org-wide ('user'). Identify it by `uuid`. This is shorthand for granting or revoking read for the organization; 'user' removes only that grant, so grants to particular people or roles stay. To share with people or roles, use `grant_access` / `revoke_access`. Sharing org-wide is permission-gated.",
+      "description": "Share a guide with the whole organization ('organization') or stop sharing it org-wide ('user'). Identify it by `uuid`. This is shorthand for granting or revoking read for the organization; 'user' removes only that grant, so grants to particular people or roles stay. For a guide you own, the result's `grantees` lists who it's granted to afterwards, as in `get_guide`; tell the user who still has access from it. To share with people or roles, use `grant_access` / `revoke_access`. Sharing org-wide is permission-gated.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1601,12 +1599,10 @@
             "maximum": 9007199254740991
           },
           "instance_type": {
-            "description": "Optional runner size, named after its memory in GB. Omit to leave it unchanged. Accepted values on this organization's plan: F4, F16, F32. Default: F16 (2 vCPU, 16 GB of memory, 150 GB of scratch space). Only set it when runs fail from memory pressure.",
+            "description": "Optional runner size, named after its memory in GB. Omit to leave it unchanged. This organization's plan runs every Flight on F4 (0.5 vCPU, 4 GB of memory, 20 GB of scratch space) and accepts no other size, so leave this out.",
             "type": "string",
             "enum": [
-              "F4",
-              "F16",
-              "F32"
+              "F4"
             ]
           },
           "metadata": {
@@ -1806,6 +1802,24 @@
             "description": "Sequential run number to open (from list_flight_runs). Omit for the most recent run.",
             "type": "integer",
             "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "events_after_line": {
+            "description": "Internal to the viewer, which sets it when it refreshes a run: only the progress lines after this line number. Never set this yourself; leave it unset.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "log_before_line": {
+            "description": "Internal to the viewer, which sets it when the reader scrolls back: only the log lines before this line number. Never set this yourself; leave it unset.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "log_from_line": {
+            "description": "Internal to the viewer, which sets it when the reader reads the log from its start: only the log lines from this line number on. Never set this yourself; leave it unset.",
+            "type": "integer",
+            "minimum": 0,
             "maximum": 9007199254740991
           }
         },
